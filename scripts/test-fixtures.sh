@@ -12,6 +12,14 @@
 # Slow (two containers, ~1 minute each); weekly and on demand, not on every push.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+
+# Test databases carry this label and are removed with their data volume
+# (-v): a database image declares a volume that `docker rm -f` alone leaves
+# behind. Containers a killed run left are removed here before starting.
+label=lurie.test=1
+for id in $(docker ps -aq --filter "label=$label" --filter status=exited --filter status=created --filter status=dead); do
+  docker rm -f -v "$id" >/dev/null 2>&1
+done
 export MSYS_NO_PATHCONV=1
 
 PG_VERSIONS=${PG_VERSIONS-"15 18"}
@@ -59,8 +67,8 @@ wait_for() {
 
 for v in $PG_VERSIONS; do
   c=lurieguard-pg-$v-$run_id
-  docker rm -f "$c" >/dev/null 2>&1
-  docker run -d --name "$c" -e POSTGRES_PASSWORD=lurieguard "postgres:$v" -c shared_preload_libraries=pg_stat_statements >/dev/null
+  docker rm -f -v "$c" >/dev/null 2>&1
+  docker run -d --label "$label" --name "$c" -e POSTGRES_PASSWORD=lurieguard "postgres:$v" -c shared_preload_libraries=pg_stat_statements >/dev/null
   wait_for "$c" docker exec "$c" psql -U postgres -h 127.0.0.1 -c 'select 1' || { errors=$((errors + 1)); continue; }
   for dir in "${cost_tests[@]}"; do
     db=cost_$RANDOM$RANDOM
@@ -73,7 +81,7 @@ for v in $PG_VERSIONS; do
     fi
     docker exec "$c" dropdb -U postgres "$db" >/dev/null 2>&1
   done
-  docker rm -f "$c" >/dev/null
+  docker rm -f -v "$c" >/dev/null
 done
 
 if [ "$errors" -gt 0 ]; then
