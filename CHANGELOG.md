@@ -22,6 +22,7 @@ All notable changes to this project are recorded here. The format is based on [K
 - `scripts/test-fixtures.sh`: test databases are removed with their data volume (`docker rm -f -v`) and carry the labels `lurie.test=1` and `lurie.owner=<host>:<pid>`; the next run removes a killed run's databases, and a database that never became ready is removed at once.
 - PG003 cost test: covers the goose fixture (`users.display_name`), which the test did not have since that fixture was added, so `test-fixtures.sh` failed.
 - `scripts/validate.sh` says `node_modules` is missing instead of reporting a stale rules index.
+- PG007 no longer reports a `SET NOT NULL` whose `CHECK (col IS NOT NULL) NOT VALID` was added in one file of the PR and validated in another: a `VALIDATE` now finds a `NOT VALID` constraint from any earlier file of the migration set. Found by running the CLI on 240 eval migrations graded by execution, where it flagged 21 safe ones ([evidence](https://github.com/rafapeixer/lurie-guard/blob/main/rules/pg/PG007-set-not-null-without-check/fixtures/good/check-and-validate-in-separate-files/)).
 
 ## [0.1.1] — 2026-10-19
 

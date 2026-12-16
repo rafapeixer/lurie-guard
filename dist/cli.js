@@ -17624,7 +17624,8 @@ function newPrState() {
     newTables: /* @__PURE__ */ new Set(),
     newIndexes: /* @__PURE__ */ new Set(),
     validatedNotNullChecks: /* @__PURE__ */ new Set(),
-    validatedNotNullConstraints: /* @__PURE__ */ new Set()
+    validatedNotNullConstraints: /* @__PURE__ */ new Set(),
+    notValid: /* @__PURE__ */ new Map()
   };
 }
 function newFileState() {
@@ -17658,6 +17659,10 @@ function currentTxn(file, state, stmt) {
   if (state.explicitTransaction) return state.txn;
   if (file.wrapped && !stmt.segment.transactionOptOut) return "file";
   return `s${stmt.index}`;
+}
+function remember(state, pr, key, nv) {
+  state.notValid.set(key, nv);
+  pr.notValid.set(key, nv);
 }
 function transition(file, state, pr, stmt, txn) {
   const inner = stmt.inner;
@@ -17695,7 +17700,7 @@ function transition(file, state, pr, stmt, txn) {
             const column = notNullCheckColumn(c.raw_expr);
             if (c.skip_validation) {
               if (c.conname)
-                state.notValid.set(c.conname.toLowerCase(), {
+                remember(state, pr, c.conname.toLowerCase(), {
                   name: c.conname,
                   table: rv.key,
                   txn,
@@ -17707,12 +17712,12 @@ function transition(file, state, pr, stmt, txn) {
               pr.validatedNotNullChecks.add(`${rv.key}.${column.toLowerCase()}`);
             }
           } else if (c.contype === "CONSTR_FOREIGN" && c.skip_validation && c.conname) {
-            state.notValid.set(c.conname.toLowerCase(), { name: c.conname, table: rv.key, txn, kind: "foreign", validated: false });
+            remember(state, pr, c.conname.toLowerCase(), { name: c.conname, table: rv.key, txn, kind: "foreign", validated: false });
           } else if (c.contype === "CONSTR_NOTNULL") {
             const column = constraintKeys(c)[0];
             if (c.skip_validation) {
               if (c.conname)
-                state.notValid.set(c.conname.toLowerCase(), {
+                remember(state, pr, c.conname.toLowerCase(), {
                   name: c.conname,
                   table: rv.key,
                   txn,
@@ -17725,7 +17730,7 @@ function transition(file, state, pr, stmt, txn) {
             }
           }
         } else if (cmd.subtype === "AT_ValidateConstraint" && typeof cmd.name === "string") {
-          const nv = state.notValid.get(cmd.name.toLowerCase());
+          const nv = state.notValid.get(cmd.name.toLowerCase()) ?? pr.notValid.get(cmd.name.toLowerCase());
           if (!nv) continue;
           nv.validated = true;
           if (nv.column) {
@@ -17735,6 +17740,7 @@ function transition(file, state, pr, stmt, txn) {
           }
         } else if (cmd.subtype === "AT_DropConstraint" && typeof cmd.name === "string") {
           state.notValid.delete(cmd.name.toLowerCase());
+          pr.notValid.delete(cmd.name.toLowerCase());
         }
       }
       return;

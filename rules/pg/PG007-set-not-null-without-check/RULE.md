@@ -59,5 +59,6 @@ ALTER TABLE orders VALIDATE CONSTRAINT orders_amount_not_null;
 - `fixtures/bad/rails/db/migrate/20261019120000_amount_not_null.rb`: `change_column_null :orders, :amount, false`.
 - `fixtures/good/validated-check.sql`: the skill's validated `CHECK` path.
 - `fixtures/good/check-in-earlier-file/`: the `CHECK` is added and validated in an earlier added file of the PR.
+- `fixtures/good/check-and-validate-in-separate-files/`: the `CHECK` is added `NOT VALID` in one file, validated in the next and used by `SET NOT NULL` in a third, one step per file as the skill ships it.
 - `fixtures/good/pg18-not-valid/`: the PostgreSQL 18 path with `postgres_version: 18`.
 - `fixtures/good/new-table-same-file.sql` and `fixtures/good/new-table-second-file/`: the table is new in the migration set.
