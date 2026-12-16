@@ -22,6 +22,7 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui. O formato se
 - `scripts/test-fixtures.sh`: os bancos de teste são removidos com o volume de dados (`docker rm -f -v`) e levam as etiquetas `lurie.test=1` e `lurie.owner=<host>:<pid>`; a execução seguinte remove os bancos de uma execução interrompida, e um banco que não ficou pronto é removido na hora.
 - Teste de custo da PG003: cobre a fixture do goose (`users.display_name`), que o teste não tinha desde que a fixture entrou, e por isso o `test-fixtures.sh` falhava.
 - O `scripts/validate.sh` avisa que falta o `node_modules` em vez de dizer que o índice de regras está desatualizado.
+- A PG007 não acusa mais um `SET NOT NULL` cujo `CHECK (col IS NOT NULL) NOT VALID` foi adicionado num arquivo do PR e validado em outro: um `VALIDATE` agora encontra a constraint `NOT VALID` de qualquer arquivo anterior do conjunto de migrações. Achado ao rodar a CLI em 240 migrações de eval já avaliadas por execução, em que ela acusou 21 migrações seguras ([evidência](https://github.com/rafapeixer/lurie-guard/blob/main/rules/pg/PG007-set-not-null-without-check/fixtures/good/check-and-validate-in-separate-files/)).
 
 ## [0.1.1] — 2026-10-19
 

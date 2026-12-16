@@ -2,7 +2,7 @@
 // statement the engine applies exactly these transitions, so two rules cannot
 // disagree about the state (ARCHITECTURE.md, "Rule engine").
 import { alterCmds, constraintKeys, notNullCheckColumn, qualifiedName, relName } from '../parser/ast.js';
-import type { FileState, MigrationFile, PrState, Statement } from '../types.js';
+import type { FileState, MigrationFile, NotValidConstraint, PrState, Statement } from '../types.js';
 
 export function newPrState(): PrState {
   return {
@@ -10,6 +10,7 @@ export function newPrState(): PrState {
     newIndexes: new Set(),
     validatedNotNullChecks: new Set(),
     validatedNotNullConstraints: new Set(),
+    notValid: new Map(),
   };
 }
 
@@ -51,6 +52,11 @@ export function currentTxn(file: MigrationFile, state: FileState, stmt: Statemen
   return `s${stmt.index}`;
 }
 
+function remember(state: FileState, pr: PrState, key: string, nv: NotValidConstraint): void {
+  state.notValid.set(key, nv);
+  pr.notValid.set(key, nv);
+}
+
 /** Applies the statement's effect on the file and PR state. */
 export function transition(file: MigrationFile, state: FileState, pr: PrState, stmt: Statement, txn: string): void {
   const inner = stmt.inner;
@@ -89,7 +95,7 @@ export function transition(file: MigrationFile, state: FileState, pr: PrState, s
             const column = notNullCheckColumn(c.raw_expr);
             if (c.skip_validation) {
               if (c.conname)
-                state.notValid.set(c.conname.toLowerCase(), {
+                remember(state, pr, c.conname.toLowerCase(), {
                   name: c.conname,
                   table: rv.key,
                   txn,
@@ -101,12 +107,12 @@ export function transition(file: MigrationFile, state: FileState, pr: PrState, s
               pr.validatedNotNullChecks.add(`${rv.key}.${column.toLowerCase()}`);
             }
           } else if (c.contype === 'CONSTR_FOREIGN' && c.skip_validation && c.conname) {
-            state.notValid.set(c.conname.toLowerCase(), { name: c.conname, table: rv.key, txn, kind: 'foreign', validated: false });
+            remember(state, pr, c.conname.toLowerCase(), { name: c.conname, table: rv.key, txn, kind: 'foreign', validated: false });
           } else if (c.contype === 'CONSTR_NOTNULL') {
             const column = constraintKeys(c)[0];
             if (c.skip_validation) {
               if (c.conname)
-                state.notValid.set(c.conname.toLowerCase(), {
+                remember(state, pr, c.conname.toLowerCase(), {
                   name: c.conname,
                   table: rv.key,
                   txn,
@@ -119,7 +125,8 @@ export function transition(file: MigrationFile, state: FileState, pr: PrState, s
             }
           }
         } else if (cmd.subtype === 'AT_ValidateConstraint' && typeof cmd.name === 'string') {
-          const nv = state.notValid.get(cmd.name.toLowerCase());
+          // ADD ... NOT VALID and VALIDATE are often separate files of one PR, which is the safe way to ship them.
+          const nv = state.notValid.get(cmd.name.toLowerCase()) ?? pr.notValid.get(cmd.name.toLowerCase());
           if (!nv) continue;
           nv.validated = true;
           if (nv.column) {
@@ -129,6 +136,7 @@ export function transition(file: MigrationFile, state: FileState, pr: PrState, s
           }
         } else if (cmd.subtype === 'AT_DropConstraint' && typeof cmd.name === 'string') {
           state.notValid.delete(cmd.name.toLowerCase());
+          pr.notValid.delete(cmd.name.toLowerCase());
         }
       }
       return;

@@ -163,6 +163,8 @@ export interface PrState {
   validatedNotNullChecks: Set<string>;
   /** PG 18: `table.column` pairs with a NOT NULL constraint added NOT VALID then validated. */
   validatedNotNullConstraints: Set<string>;
+  /** NOT VALID constraints added in any file of this migration set, so a VALIDATE in a later file finds them. */
+  notValid: Map<string, NotValidConstraint>;
 }
 
 export interface NotValidConstraint {
